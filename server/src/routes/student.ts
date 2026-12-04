@@ -48,7 +48,7 @@ export function studentRouter(ctx: Ctx) {
     res.json({
       class: {
         id: cls.id, title: cls.title, description: cls.description, youtubeId: cls.youtubeId, releaseAt: cls.releaseAt,
-        moduleTitle: view.moduleTitle, trackName: cls.track.name,
+        moduleTitle: view.moduleTitle, trackName: cls.track.name, cohortName: tv.cohort?.name ?? "",
         hasQuiz: Boolean(cls.quizId),
         multiplayerUrl: cls.multiplayerUrl || null,
       },

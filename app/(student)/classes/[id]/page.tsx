@@ -12,7 +12,7 @@ import { useLoad } from "@/lib/useLoad";
 
 interface Attempt { id: string; attemptNo: number; status: string; score: number | null; maxScore: number | null; passMark: number | null; passed: boolean | null; resultAt: string | null }
 interface Detail {
-  class: { id: string; title: string; description: string; youtubeId: string; moduleTitle: string; trackName: string; hasQuiz: boolean; multiplayerUrl: string | null };
+  class: { id: string; title: string; description: string; youtubeId: string; moduleTitle: string; trackName: string; cohortName?: string; hasQuiz: boolean; multiplayerUrl: string | null };
   state: string; actionLabel: string; watchedPercent: number; positionSeconds: number; watchThreshold: number; quizEligible: boolean;
   attempts: Attempt[]; best: Attempt | null; next: { id: string; title: string } | null;
 }
@@ -142,7 +142,7 @@ function ClassView() {
               {data.state === "PASSED" && (
                 <>
                   <Alert tone="success" title="Quiz passed">Your best score is {data.best?.score}/{data.best?.maxScore}.</Alert>
-                  {data.best && data.best.score != null && data.best.maxScore != null && <ShareCard title={c.title} track={c.trackName} score={data.best.score} maxScore={data.best.maxScore} />}
+                  {data.best && data.best.score != null && data.best.maxScore != null && <ShareCard title={c.title} track={c.trackName} cohort={c.cohortName} score={data.best.score} maxScore={data.best.maxScore} date={data.best.resultAt} />}
                   {data.next ? <Link href={`/classes/${data.next.id}`} className={buttonClass("primary")}>Continue to {data.next.title}</Link> : <Link href="/dashboard" className={buttonClass("primary")}>Continue</Link>}
                 </>
               )}

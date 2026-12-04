@@ -2,7 +2,6 @@
 
 import QRCode from "qrcode";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Card } from "@/components/ui";
 import { Icon, type IconName } from "@/components/socialIcons";
 import { api } from "@/lib/api";
 
@@ -10,37 +9,28 @@ export interface ShareInfo {
   /** Class title, e.g. "Introduction to Frontend Development". */
   title: string;
   track: string;
+  cohort?: string;
   score: number;
   maxScore: number;
-  /** First name only, printed on the flyer. */
-  name?: string;
+  /** ISO date of the result; today when missing. */
+  date?: string | null;
+}
+
+interface Flyer extends ShareInfo {
+  name: string;
+  url: string;
+  tag: string;
 }
 
 const W = 1080;
 const H = 1350;
-const GOLD = "#f4b823";
-const FONT = `"Inter", "Segoe UI", system-ui, -apple-system, sans-serif`;
+const SCALE = 2; // drawn at 2160x2700 so the downloaded image stays sharp
+const GOLD = "#f7b731";
+const INK = "#0a0a0a";
 
-function wrap(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, maxLines: number) {
-  const words = text.split(/\s+/);
-  const lines: string[] = [];
-  let line = "";
-  for (const w of words) {
-    const t = line ? `${line} ${w}` : w;
-    if (ctx.measureText(t).width > maxWidth && line) {
-      lines.push(line);
-      line = w;
-    } else line = t;
-  }
-  if (line) lines.push(line);
-  if (lines.length > maxLines) {
-    lines.length = maxLines;
-    lines[maxLines - 1] = lines[maxLines - 1].replace(/\s*\S*$/, "…");
-  }
-  return lines;
-}
+type Ctx = CanvasRenderingContext2D & { letterSpacing: string };
 
-function rounded(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+function rrect(ctx: Ctx, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
   ctx.arcTo(x + w, y, x + w, y + h, r);
@@ -50,143 +40,265 @@ function rounded(ctx: CanvasRenderingContext2D, x: number, y: number, w: number,
   ctx.closePath();
 }
 
-/** Paints the achievement flyer: dark and gold like the portal, the score, and a QR code to the academy. */
-async function paint(canvas: HTMLCanvasElement, info: ShareInfo, url: string) {
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext("2d")!;
-  try {
-    await document.fonts?.ready;
-  } catch {
-    /* fall back to system fonts */
-  }
-
-  // Background: near-black with a warm gold glow, plus a fine diagonal pattern.
-  ctx.fillStyle = "#0a0a0a";
-  ctx.fillRect(0, 0, W, H);
-  const glow = ctx.createRadialGradient(W * 0.85, 120, 40, W * 0.85, 120, 900);
-  glow.addColorStop(0, "rgba(244,184,35,0.32)");
-  glow.addColorStop(1, "rgba(244,184,35,0)");
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, W, H);
-  const glow2 = ctx.createRadialGradient(80, H - 80, 20, 80, H - 80, 700);
-  glow2.addColorStop(0, "rgba(244,184,35,0.16)");
-  glow2.addColorStop(1, "rgba(244,184,35,0)");
-  ctx.fillStyle = glow2;
-  ctx.fillRect(0, 0, W, H);
-  ctx.strokeStyle = "rgba(255,255,255,0.035)";
-  ctx.lineWidth = 2;
-  for (let i = -H; i < W; i += 46) {
-    ctx.beginPath();
-    ctx.moveTo(i, 0);
-    ctx.lineTo(i + H, H);
-    ctx.stroke();
-  }
-  // Frame
-  ctx.strokeStyle = "rgba(244,184,35,0.55)";
-  ctx.lineWidth = 3;
-  rounded(ctx, 36, 36, W - 72, H - 72, 36);
-  ctx.stroke();
-
-  // Brand
-  ctx.fillStyle = GOLD;
+function slab(ctx: Ctx, topX: number, bottomX: number, topY: number, bottomY: number, w: number) {
   ctx.beginPath();
-  ctx.moveTo(90, 150);
-  ctx.lineTo(130, 78);
-  ctx.lineTo(150, 112);
-  ctx.lineTo(170, 78);
-  ctx.lineTo(210, 150);
-  ctx.lineTo(188, 150);
-  ctx.lineTo(170, 118);
-  ctx.lineTo(150, 150);
-  ctx.lineTo(130, 118);
-  ctx.lineTo(112, 150);
+  ctx.moveTo(topX, topY);
+  ctx.lineTo(topX + w, topY);
+  ctx.lineTo(bottomX + w, bottomY);
+  ctx.lineTo(bottomX, bottomY);
   ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = "#ffffff";
-  ctx.font = `800 54px ${FONT}`;
+}
+
+function wrapLines(ctx: Ctx, text: string, maxWidth: number) {
+  const lines: string[] = [];
+  let line = "";
+  for (const w of text.split(/\s+/)) {
+    const t = line ? `${line} ${w}` : w;
+    if (ctx.measureText(t).width > maxWidth && line) {
+      lines.push(line);
+      line = w;
+    } else line = t;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+/** Shrinks the font until the text fits on one line, and returns the size used. */
+function fit(ctx: Ctx, text: string, weight: number, size: number, maxWidth: number, family: string) {
+  let s = size;
+  do {
+    ctx.font = `${weight} ${s}px ${family}`;
+    if (ctx.measureText(text).width <= maxWidth) break;
+    s -= 2;
+  } while (s > 24);
+  return s;
+}
+
+/** Paints the 1080x1350 "quiz passed" card: black and gold, the student's name, the score and a QR code. */
+async function paint(canvas: HTMLCanvasElement, f: Flyer, family: string) {
+  canvas.width = W * SCALE;
+  canvas.height = H * SCALE;
+  const ctx = canvas.getContext("2d") as Ctx;
+  ctx.scale(SCALE, SCALE);
+  try {
+    await Promise.all([400, 500, 600, 700, 800].map((w) => document.fonts.load(`${w} 40px ${family}`)));
+  } catch {
+    /* the system font will do */
+  }
+  const F = family;
   ctx.textBaseline = "alphabetic";
-  ctx.fillText("MSVA", 228, 142);
-  ctx.fillStyle = "rgba(255,255,255,0.6)";
-  ctx.font = `500 26px ${FONT}`;
-  ctx.textAlign = "right";
-  ctx.fillText("MS Virtual Academy", W - 90, 140);
-  ctx.textAlign = "left";
 
-  // Headline
-  ctx.fillStyle = GOLD;
-  ctx.font = `800 30px ${FONT}`;
-  (ctx as unknown as { letterSpacing: string }).letterSpacing = "8px";
-  ctx.fillText("QUIZ PASSED", 90, 290);
-  (ctx as unknown as { letterSpacing: string }).letterSpacing = "0px";
-  ctx.fillStyle = "#ffffff";
-  ctx.font = `800 84px ${FONT}`;
-  const first = (info.name ?? "").trim().split(/\s+/)[0];
-  ctx.fillText(first ? `${first} did it!` : "I did it!", 90, 385);
-
-  // Class title
-  ctx.font = `700 56px ${FONT}`;
-  const lines = wrap(ctx, info.title, W - 180, 3);
-  lines.forEach((l, i) => ctx.fillText(l, 90, 480 + i * 70));
-  const afterTitle = 480 + (lines.length - 1) * 70;
-  ctx.fillStyle = "rgba(255,255,255,0.65)";
-  ctx.font = `500 32px ${FONT}`;
-  ctx.fillText(info.track, 90, afterTitle + 62);
-
-  // Score ring
-  const cx = 300;
-  const cy = 880;
-  const r = 150;
-  const pct = info.maxScore > 0 ? Math.min(1, info.score / info.maxScore) : 0;
-  ctx.lineWidth = 26;
-  ctx.lineCap = "round";
-  ctx.strokeStyle = "rgba(255,255,255,0.12)";
+  // Background, gold edge, and the two big translucent slashes behind the heading
+  ctx.fillStyle = INK;
+  ctx.fillRect(0, 0, W, H);
+  ctx.save();
   ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.rect(14, 0, W - 14, H);
+  ctx.clip();
+  ctx.fillStyle = "rgba(247,183,49,0.1)";
+  slab(ctx, 748, 551, 17, 549, 122);
+  slab(ctx, 989, 795, 17, 549, 122);
+  ctx.restore();
+  ctx.fillStyle = GOLD;
+  ctx.fillRect(0, 0, 14, H);
+
+  // Brand mark and name
+  const bar = (xb: number, color: string) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(xb, 123);
+    ctx.lineTo(xb + 18, 123);
+    ctx.lineTo(xb + 35, 68);
+    ctx.lineTo(xb + 17, 68);
+    ctx.closePath();
+    ctx.fill();
+  };
+  bar(94, "#e6a921");
+  bar(120, "#f8c443");
+  ctx.fillStyle = "#ffffff";
+  ctx.font = `800 46px ${F}`;
+  ctx.fillText("MSVA", 188, 98);
+  ctx.fillStyle = "#cfcfcf";
+  ctx.font = `500 19px ${F}`;
+  ctx.fillText("MS Virtual Academy", 188, 122);
+
+  // "Quiz passed" pill
+  ctx.strokeStyle = GOLD;
+  ctx.lineWidth = 2.5;
+  rrect(ctx, 756, 70, 244, 52, 26);
+  ctx.stroke();
+  ctx.lineWidth = 3;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(782, 96);
+  ctx.lineTo(788, 102);
+  ctx.lineTo(799, 90);
+  ctx.stroke();
+  ctx.fillStyle = GOLD;
+  ctx.font = `800 20px ${F}`;
+  ctx.letterSpacing = "3px";
+  ctx.fillText("QUIZ PASSED", 812, 103);
+  ctx.letterSpacing = "0px";
+
+  // Heading block
+  ctx.fillStyle = "#9b9b9b";
+  ctx.font = `700 24px ${F}`;
+  ctx.letterSpacing = "7px";
+  ctx.fillText("PROGRESS UNLOCKED", 94, 199);
+  ctx.letterSpacing = "0px";
+
+  ctx.fillStyle = "#ffffff";
+  fit(ctx, f.name, 800, 98, 900, F);
+  ctx.fillText(f.name, 94, 297);
+
+  ctx.fillStyle = "#d4d4d4";
+  ctx.font = `500 32px ${F}`;
+  ctx.fillText("just completed", 94, 364);
+
+  // Class title in gold, up to two lines
+  ctx.fillStyle = GOLD;
+  let size = 66;
+  let lines: string[] = [];
+  for (; size >= 40; size -= 2) {
+    ctx.font = `800 ${size}px ${F}`;
+    lines = wrapLines(ctx, f.title, 840);
+    if (lines.length <= 2) break;
+  }
+  lines = lines.slice(0, 2);
+  lines.forEach((l, i) => ctx.fillText(l, 94, 448 + i * (size * 0.99)));
+  const metaY = 448 + (lines.length - 1) * size * 0.99 + 60;
+  ctx.fillStyle = "#bdbdbd";
+  ctx.font = `500 28px ${F}`;
+  const date = new Date(f.date ?? Date.now()).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  ctx.fillText([f.cohort, "Session quiz", date].filter(Boolean).join(" · "), 94, Math.min(metaY, 575));
+
+  // Score panel
+  ctx.fillStyle = "#141414";
+  rrect(ctx, 94, 626, 906, 300, 40);
+  ctx.fill();
+  ctx.strokeStyle = "#262626";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  const cx = 249;
+  const cy = 776;
+  const pct = f.maxScore > 0 ? Math.min(1, f.score / f.maxScore) : 0;
+  ctx.lineWidth = 19;
+  ctx.lineCap = "round";
+  ctx.strokeStyle = "#2a2a2a";
+  ctx.beginPath();
+  ctx.arc(cx, cy, 94, 0, Math.PI * 2);
   ctx.stroke();
   ctx.strokeStyle = GOLD;
   ctx.beginPath();
-  ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * pct);
+  ctx.arc(cx, cy, 94, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * pct);
   ctx.stroke();
+
+  const big = String(f.score);
+  const small = `/${f.maxScore}`;
+  ctx.font = `800 80px ${F}`;
+  const bw = ctx.measureText(big).width;
+  ctx.font = `700 42px ${F}`;
+  const sw = ctx.measureText(small).width;
+  const startX = cx - (bw + sw) / 2;
+  ctx.fillStyle = "#ffffff";
+  ctx.font = `800 80px ${F}`;
+  ctx.fillText(big, startX, cy + 18);
+  ctx.fillStyle = "#8d8d8d";
+  ctx.font = `700 42px ${F}`;
+  ctx.fillText(small, startX + bw + 2, cy + 18);
+  ctx.font = `500 20px ${F}`;
+  ctx.letterSpacing = "5px";
   ctx.textAlign = "center";
-  ctx.fillStyle = "#ffffff";
-  ctx.font = `800 100px ${FONT}`;
-  ctx.fillText(`${info.score}`, cx, cy + 22);
-  ctx.fillStyle = "rgba(255,255,255,0.6)";
-  ctx.font = `600 36px ${FONT}`;
-  ctx.fillText(`out of ${info.maxScore}`, cx, cy + 78);
+  ctx.fillText("SCORE", cx + 2, cy + 52);
   ctx.textAlign = "left";
+  ctx.letterSpacing = "0px";
 
-  // Score caption
-  ctx.fillStyle = "#ffffff";
-  ctx.font = `800 64px ${FONT}`;
-  ctx.fillText(`${Math.round(pct * 100)}%`, 560, 868);
-  ctx.fillStyle = "rgba(255,255,255,0.65)";
-  ctx.font = `500 32px ${FONT}`;
-  ctx.fillText("on the session quiz", 560, 916);
+  // Checklist
+  const rows: [string, "play" | "check" | "next", boolean][] = [
+    ["Watched the lesson", "play", true],
+    ["Passed the quiz", "check", true],
+    ["Next session up", "next", false],
+  ];
+  rows.forEach(([label, glyph, done], i) => {
+    const y = 706 + i * 70;
+    const x = 438;
+    ctx.lineWidth = 3;
+    if (done) {
+      ctx.fillStyle = GOLD;
+      ctx.beginPath();
+      ctx.arc(x, y, 24, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = INK;
+    } else {
+      ctx.strokeStyle = GOLD;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 5]);
+      ctx.beginPath();
+      ctx.arc(x, y, 24, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.lineWidth = 3;
+    }
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    if (glyph === "play") {
+      ctx.moveTo(x - 6, y - 9);
+      ctx.lineTo(x + 9, y);
+      ctx.lineTo(x - 6, y + 9);
+      ctx.closePath();
+    } else if (glyph === "check") {
+      ctx.moveTo(x - 10, y + 1);
+      ctx.lineTo(x - 3, y + 8);
+      ctx.lineTo(x + 10, y - 7);
+    } else {
+      ctx.moveTo(x - 9, y);
+      ctx.lineTo(x + 9, y);
+      ctx.moveTo(x + 2, y - 8);
+      ctx.lineTo(x + 10, y);
+      ctx.lineTo(x + 2, y + 8);
+    }
+    ctx.stroke();
+    ctx.fillStyle = done ? "#ffffff" : "#c4c4c4";
+    ctx.font = `600 34px ${F}`;
+    ctx.fillText(label, 481, y + 12);
+  });
 
-  // QR panel
-  const qr = QRCode.create(url, { errorCorrectionLevel: "M" });
+  // Gold call-to-action band with the QR code
+  ctx.fillStyle = GOLD;
+  ctx.fillRect(14, 1039, W - 14, H - 1039);
+  ctx.fillStyle = INK;
+  ctx.font = `800 56px ${F}`;
+  ctx.letterSpacing = "-1px";
+  ctx.fillText("Learn to code,", 94, 1146);
+  ctx.fillText("beginner to hero.", 94, 1196);
+  ctx.letterSpacing = "0px";
+  const host = f.url.replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/$/, "");
+  const cta = `Scan to start free · ${host}`;
+  fit(ctx, cta, 700, 26, 560, F);
+  ctx.fillText(cta, 94, 1244);
+  ctx.fillStyle = "rgba(10,10,10,0.72)";
+  ctx.font = `500 22px ${F}`;
+  ctx.fillText(`#MSVA #Learning${f.tag ? ` #${f.tag}` : ""}`, 94, 1282);
+
+  const qr = QRCode.create(f.url, { errorCorrectionLevel: "M" });
   const n = qr.modules.size;
-  const qrSize = 250;
-  const px = 90;
-  const py = 1010;
+  const bx = 769;
+  const by = 1076;
+  const bs = 236;
   ctx.fillStyle = "#ffffff";
-  rounded(ctx, px, py, W - 180, 270, 28);
+  rrect(ctx, bx, by, bs, bs, 26);
   ctx.fill();
-  const cell = (qrSize - 20) / n;
-  ctx.fillStyle = "#0a0a0a";
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (qr.modules.get(x, y)) ctx.fillRect(px + 20 + x * cell, py + 10 + y * cell, Math.ceil(cell), Math.ceil(cell));
-  ctx.fillStyle = "#0a0a0a";
-  ctx.font = `800 42px ${FONT}`;
-  ctx.fillText("Learn with us", px + 300, py + 90);
-  ctx.fillStyle = "#4a4a4a";
-  ctx.font = `500 30px ${FONT}`;
-  ctx.fillText("Scan the code to join", px + 300, py + 140);
-  ctx.fillText("MS Virtual Academy.", px + 300, py + 182);
-  ctx.fillStyle = "#946b08";
-  ctx.font = `700 28px ${FONT}`;
-  ctx.fillText(url.replace(/^https?:\/\//, "").replace(/\/$/, ""), px + 300, py + 232);
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 7;
+  ctx.stroke();
+  const quiet = 24;
+  const cell = (bs - quiet * 2) / n;
+  ctx.fillStyle = INK;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (qr.modules.get(x, y)) ctx.fillRect(bx + quiet + x * cell, by + quiet + y * cell, cell + 0.6, cell + 0.6);
 }
 
 const NETWORKS: { name: string; icon: IconName; href: (t: string, u: string) => string }[] = [
@@ -198,41 +310,44 @@ const NETWORKS: { name: string; icon: IconName; href: (t: string, u: string) => 
   { name: "Email", icon: "mail", href: (t, u) => `mailto:?subject=${encodeURIComponent("I passed my class at MS Virtual Academy")}&body=${encodeURIComponent(`${t}\n\n${u}`)}` },
 ];
 
-const ROUND = "flex size-12 items-center justify-center rounded-full border border-line-strong bg-surface-2 text-ink transition hover:-translate-y-0.5 hover:border-accent-bright hover:bg-accent-bright hover:text-on-accent";
+const TILE = "flex size-14 items-center justify-center rounded-2xl border border-line bg-surface-2 text-accent-bright transition group-hover:border-accent-bright group-hover:bg-accent-soft";
+const LABEL = "text-xs text-muted";
 
-/** A shareable flyer (image with QR code) plus one-tap sharing to the main networks. */
-export function ShareCard({ title, track, score, maxScore, name }: ShareInfo) {
-  const info = useMemo<ShareInfo>(() => ({ title, track, score, maxScore, name }), [title, track, score, maxScore, name]);
+/** The shareable "quiz passed" card (an image with a QR code) and one-tap posting to the main networks. */
+export function ShareCard({ title, track, cohort, score, maxScore, date }: ShareInfo) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [url, setUrl] = useState("");
+  const [name, setName] = useState("");
   const [ready, setReady] = useState(false);
   const [copied, setCopied] = useState<"" | "text" | "link">("");
   const [canShare, setCanShare] = useState(false);
 
-  const message = `I just passed "${info.title}" (${info.track}) with ${info.score}/${info.maxScore} at MS Virtual Academy! #MSVA #Learning`;
+  const tag = useMemo(() => track.replace(/[^A-Za-z0-9]/g, "").slice(0, 22), [track]);
+  const caption = `I just completed "${title}"${cohort ? ` (${cohort})` : ""} and scored ${score}/${maxScore} on the quiz at MS Virtual Academy! #MSVA #Learning`;
 
   useEffect(() => {
     setCanShare(typeof navigator !== "undefined" && typeof navigator.share === "function");
     api<{ links: { websiteUrl: string } }>("/api/public/config")
       .then((c) => setUrl(c.links.websiteUrl || "https://www.msvirtualacademy.com"))
       .catch(() => setUrl("https://www.msvirtualacademy.com"));
+    api<{ user: { name: string } }>("/api/auth/me")
+      .then((r) => setName(r.user.name))
+      .catch(() => setName("I"));
   }, []);
 
   useEffect(() => {
-    if (!url || !canvas.current) return;
+    if (!url || !name || !canvas.current) return;
     let live = true;
-    paint(canvas.current, info, url)
+    const family = getComputedStyle(document.body).fontFamily || "system-ui, sans-serif";
+    paint(canvas.current, { title, track, cohort, score, maxScore, date, name: name === "I" ? "I did it!" : name, url, tag }, family)
       .then(() => live && setReady(true))
       .catch(() => undefined);
     return () => {
       live = false;
     };
-  }, [url, info]);
+  }, [url, name, title, track, cohort, score, maxScore, date, tag]);
 
-  const toBlob = useCallback(
-    () => new Promise<Blob | null>((resolve) => (canvas.current ? canvas.current.toBlob(resolve, "image/png") : resolve(null))),
-    [],
-  );
+  const toBlob = useCallback(() => new Promise<Blob | null>((resolve) => (canvas.current ? canvas.current.toBlob(resolve, "image/png") : resolve(null))), []);
 
   async function download() {
     const blob = await toBlob();
@@ -248,15 +363,15 @@ export function ShareCard({ title, track, score, maxScore, name }: ShareInfo) {
     const blob = await toBlob();
     const file = blob ? new File([blob], "msva-quiz-passed.png", { type: "image/png" }) : null;
     try {
-      if (file && navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], text: `${message} ${url}`, title: "MS Virtual Academy" });
-      else await navigator.share({ text: message, url, title: "MS Virtual Academy" });
+      if (file && navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], text: `${caption} ${url}`, title: "MS Virtual Academy" });
+      else await navigator.share({ text: caption, url, title: "MS Virtual Academy" });
     } catch {
-      /* the person closed the share sheet */
+      /* the share sheet was closed */
     }
   }
 
   async function copy(what: "text" | "link") {
-    const value = what === "text" ? `${message} ${url}` : url;
+    const value = what === "text" ? `${caption} ${url}` : url;
     try {
       await navigator.clipboard.writeText(value);
     } catch {
@@ -267,45 +382,58 @@ export function ShareCard({ title, track, score, maxScore, name }: ShareInfo) {
   }
 
   return (
-    <Card className="space-y-5 border-accent/40">
+    <section className="space-y-5 pt-2" aria-labelledby="share-h">
       <div>
-        <h2 className="text-xl">Share your win</h2>
-        <p className="mt-1 text-sm text-muted">Here is your flyer. Post it as it is, or download it first and attach it to your post.</p>
+        <h2 id="share-h" className="text-2xl">Share your progress</h2>
+        <p className="mt-1 text-sm text-muted">Your card is ready. Post it, and the caption comes with it.</p>
       </div>
 
-      <div className="mx-auto w-full max-w-sm overflow-hidden rounded-2xl border border-line-strong bg-surface-2 shadow-card">
-        <canvas ref={canvas} role="img" aria-label={`Flyer: passed ${info.title} with ${info.score} out of ${info.maxScore}`} className={`block h-auto w-full transition-opacity ${ready ? "opacity-100" : "opacity-0"}`} style={{ aspectRatio: `${W} / ${H}` }} />
+      <div className="mx-auto w-full max-w-md overflow-hidden rounded-2xl border border-line-strong bg-surface-2 p-2 shadow-card">
+        <canvas
+          ref={canvas}
+          role="img"
+          aria-label={`Card: ${name || "I"} passed ${title} with ${score} out of ${maxScore}`}
+          className={`block h-auto w-full rounded-xl transition-opacity ${ready ? "opacity-100" : "opacity-0"}`}
+          style={{ aspectRatio: `${W} / ${H}` }}
+        />
       </div>
 
-      <div className="flex flex-wrap justify-center gap-2.5" role="group" aria-label="Share on">
+      <div className="flex gap-3">
+        <button type="button" onClick={download} disabled={!ready} className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full bg-accent-bright px-5 font-bold text-on-accent hover:brightness-110 disabled:opacity-50">
+          <Icon name="download" size={20} /> Download card
+        </button>
         {canShare && (
-          <button type="button" onClick={share} className="inline-flex min-h-12 items-center gap-2 rounded-full bg-accent-bright px-5 font-semibold text-on-accent hover:brightness-110">
-            <Icon name="share" size={20} /> Share flyer
+          <button type="button" onClick={share} disabled={!ready} className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full border border-accent-bright px-5 font-bold text-accent-ink hover:bg-accent-soft disabled:opacity-50">
+            <Icon name="share" size={20} /> Share…
           </button>
         )}
-        <button type="button" onClick={download} disabled={!ready} className="inline-flex min-h-12 items-center gap-2 rounded-full border border-line-strong px-5 font-semibold hover:border-accent-bright disabled:opacity-50">
-          <Icon name="download" size={20} /> Download
-        </button>
       </div>
 
-      <div className="flex flex-wrap justify-center gap-3" role="group" aria-label="Post to a network">
-        {NETWORKS.map((n) => (
-          <a key={n.name} href={n.href(message, url)} target="_blank" rel="noopener noreferrer" aria-label={`Share on ${n.name}`} title={n.name} className={ROUND}>
-            <Icon name={n.icon} />
-          </a>
-        ))}
-        <button type="button" onClick={() => copy("link")} aria-label="Copy link" title="Copy link" className={ROUND}>
-          <Icon name="link" />
-        </button>
+      <div>
+        <p className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-muted">Post directly to</p>
+        <div className="grid grid-cols-4 gap-y-4">
+          {NETWORKS.map((n) => (
+            <a key={n.name} href={n.href(caption, url)} target="_blank" rel="noopener noreferrer" className="group flex flex-col items-center gap-1.5">
+              <span className={TILE}><Icon name={n.icon} size={24} /></span>
+              <span className={LABEL}>{n.name}</span>
+            </a>
+          ))}
+          <button type="button" onClick={() => copy("text")} className="group flex flex-col items-center gap-1.5">
+            <span className={TILE}><Icon name="copy" size={24} /></span>
+            <span className={LABEL}>{copied === "text" ? "Copied ✓" : "Copy text"}</span>
+          </button>
+          <button type="button" onClick={() => copy("link")} className="group flex flex-col items-center gap-1.5">
+            <span className={TILE}><Icon name="link" size={24} /></span>
+            <span className={LABEL}>{copied === "link" ? "Copied ✓" : "Copy link"}</span>
+          </button>
+        </div>
       </div>
 
-      <div className="rounded-xl border border-line bg-surface-2 p-3 text-sm text-muted">
-        <p>{message}</p>
-        <button type="button" onClick={() => copy("text")} className="mt-2 min-h-9 font-semibold text-accent-ink hover:underline">
-          {copied === "text" ? "Copied ✓" : copied === "link" ? "Link copied ✓" : "Copy message"}
-        </button>
+      <div className="rounded-2xl border border-line bg-surface-2 p-4">
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted">Caption</p>
+        <p className="mt-2 text-sm">{caption}</p>
       </div>
-      <p className="text-xs text-muted">LinkedIn, X and Facebook only post the link and text. Download the flyer and attach it to your post, or use “Share flyer” on your phone to send the image straight to any app.</p>
-    </Card>
+      <p className="text-xs text-muted">LinkedIn, X and Facebook can only post the caption and link. Download the card and attach it, or use “Share…” on your phone to send the image straight to any app, Instagram included.</p>
+    </section>
   );
 }
