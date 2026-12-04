@@ -142,7 +142,7 @@ function ClassView() {
               {data.state === "PASSED" && (
                 <>
                   <Alert tone="success" title="Quiz passed">Your best score is {data.best?.score}/{data.best?.maxScore}.</Alert>
-                  <ShareCard title={`I passed ${c.title}`} text={`I just completed "${c.title}" (${c.trackName}) and scored ${data.best?.score}/${data.best?.maxScore} on the quiz at MS Virtual Academy!`} />
+                  {data.best && data.best.score != null && data.best.maxScore != null && <ShareCard title={c.title} track={c.trackName} score={data.best.score} maxScore={data.best.maxScore} />}
                   {data.next ? <Link href={`/classes/${data.next.id}`} className={buttonClass("primary")}>Continue to {data.next.title}</Link> : <Link href="/dashboard" className={buttonClass("primary")}>Continue</Link>}
                 </>
               )}
