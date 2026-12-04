@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Alert, Badge, Button, ConfirmModal, Empty, Loading, Modal, PageHeader, Table, Td, TextField } from "@/components/ui";
+import { Alert, Badge, Button, ConfirmModal, Empty, Explain, Loading, Modal, PageHeader, Table, Td, TextField } from "@/components/ui";
 import { api, ApiError, errMsg } from "@/lib/api";
 import { useLoad } from "@/lib/useLoad";
 
@@ -41,6 +41,7 @@ export default function Page() {
   const trackPicker = (
     <fieldset className="space-y-1">
       <legend className="text-sm font-semibold">Teaching tracks</legend>
+      <Explain><p>A tutor sees, creates and publishes classes <strong>only in the tracks ticked here</strong>, and sees the results of those students. Pick at least one. You can change this later with “Change tracks”.</p><p>Tutors are not tied to a cohort: they choose the cohort and module when they create each class.</p></Explain>
       {tracks.data?.tracks.map((t) => (
         <label key={t.id} className="flex min-h-11 items-center gap-3"><input type="checkbox" className="size-5" checked={picked.includes(t.id)} onChange={() => toggle(t.id)} />{t.name}</label>
       ))}

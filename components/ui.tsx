@@ -16,24 +16,87 @@ export function Button({ variant = "primary", loading, className = "", children,
 const inputCls =
   "block w-full rounded-xl border border-line-strong bg-surface-2 px-4 py-3 text-base text-ink placeholder:text-muted/70 focus:border-accent-bright aria-[invalid=true]:border-danger";
 
+function InfoIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="9.5" />
+      <path d="M12 11v5.5M12 7.6v.1" />
+    </svg>
+  );
+}
+
+/** The expanded explanation: a quiet gold-edged note that sits in the page flow instead of floating over it. */
+function InfoPanel({ id, title, children }: { id: string; title?: string; children: ReactNode }) {
+  return (
+    <div id={id} className="rounded-xl border border-accent/30 border-l-4 border-l-accent-bright bg-accent-soft px-4 py-3 text-sm font-normal leading-relaxed text-ink">
+      {title && <p className="mb-1 font-semibold">{title}</p>}
+      <div className="space-y-1.5 text-muted [&_strong]:text-ink">{children}</div>
+    </div>
+  );
+}
+
+/** A small "What's this?" toggle that reveals a plain-language explanation underneath. Closed by default. */
+export function Explain({ label = "What’s this?", title, children }: { label?: string; title?: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <div className="space-y-2">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-controls={id}
+        className="inline-flex min-h-8 items-center gap-1.5 rounded-full text-sm font-semibold text-accent-ink hover:underline"
+      >
+        <InfoIcon /> {open ? "Hide" : label}
+      </button>
+      {open && (
+        <InfoPanel id={id} title={title}>
+          {children}
+        </InfoPanel>
+      )}
+    </div>
+  );
+}
+
 export function Field({
   label,
   error,
   hint,
+  info,
   children,
 }: {
   label: string;
   error?: string;
   hint?: string;
+  /** Plain-language explanation of the field, opened from a small (i) beside the label. */
+  info?: ReactNode;
   children: (p: { id: string; "aria-invalid"?: boolean; "aria-describedby"?: string }) => ReactNode;
 }) {
   const id = useId();
+  const [tip, setTip] = useState(false);
   const describedBy = [hint ? `${id}-hint` : "", error ? `${id}-err` : ""].filter(Boolean).join(" ") || undefined;
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="block text-sm font-semibold">
-        {label}
-      </label>
+      <div className="flex items-center gap-1.5">
+        <label htmlFor={id} className="block text-sm font-semibold">
+          {label}
+        </label>
+        {info && (
+          <button
+            type="button"
+            onClick={() => setTip((v) => !v)}
+            aria-expanded={tip}
+            aria-controls={`${id}-info`}
+            aria-label="What does this mean?"
+            title="What does this mean?"
+            className={`flex size-7 items-center justify-center rounded-full ${tip ? "text-accent-ink" : "text-muted"} hover:text-accent-ink`}
+          >
+            <InfoIcon />
+          </button>
+        )}
+      </div>
+      {info && tip && <InfoPanel id={`${id}-info`}>{info}</InfoPanel>}
       {children({ id, "aria-invalid": error ? true : undefined, "aria-describedby": describedBy })}
       {hint && (
         <p id={`${id}-hint`} className="text-sm text-muted">
@@ -49,8 +112,8 @@ export function Field({
   );
 }
 
-export function TextField({ label, error, hint, ...rest }: InputHTMLAttributes<HTMLInputElement> & { label: string; error?: string; hint?: string }) {
-  return <Field label={label} error={error} hint={hint}>{(p) => <input {...rest} {...p} className={`${inputCls} ${rest.className ?? ""}`} />}</Field>;
+export function TextField({ label, error, hint, info, ...rest }: InputHTMLAttributes<HTMLInputElement> & { label: string; error?: string; hint?: string; info?: ReactNode }) {
+  return <Field label={label} error={error} hint={hint} info={info}>{(p) => <input {...rest} {...p} className={`${inputCls} ${rest.className ?? ""}`} />}</Field>;
 }
 
 /** A password input with an eye button that shows or hides what was typed. */
@@ -91,12 +154,12 @@ export function PasswordField({ label, error, hint, ...rest }: Omit<InputHTMLAtt
   );
 }
 
-export function TextArea({ label, error, hint, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string; error?: string; hint?: string }) {
-  return <Field label={label} error={error} hint={hint}>{(p) => <textarea rows={4} {...rest} {...p} className={`${inputCls} ${rest.className ?? ""}`} />}</Field>;
+export function TextArea({ label, error, hint, info, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string; error?: string; hint?: string; info?: ReactNode }) {
+  return <Field label={label} error={error} hint={hint} info={info}>{(p) => <textarea rows={4} {...rest} {...p} className={`${inputCls} ${rest.className ?? ""}`} />}</Field>;
 }
 
-export function SelectField({ label, error, hint, children, ...rest }: SelectHTMLAttributes<HTMLSelectElement> & { label: string; error?: string; hint?: string }) {
-  return <Field label={label} error={error} hint={hint}>{(p) => <select {...rest} {...p} className={`${inputCls} ${rest.className ?? ""}`}>{children}</select>}</Field>;
+export function SelectField({ label, error, hint, info, children, ...rest }: SelectHTMLAttributes<HTMLSelectElement> & { label: string; error?: string; hint?: string; info?: ReactNode }) {
+  return <Field label={label} error={error} hint={hint} info={info}>{(p) => <select {...rest} {...p} className={`${inputCls} ${rest.className ?? ""}`}>{children}</select>}</Field>;
 }
 
 export function Alert({ tone = "error", children, title }: { tone?: "error" | "success" | "info" | "warn"; children: ReactNode; title?: string }) {

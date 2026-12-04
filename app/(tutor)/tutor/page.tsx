@@ -92,15 +92,15 @@ export default function Page() {
       <Modal open={open} title="New class" onClose={() => setOpen(false)}>
         <form onSubmit={create} className="space-y-4" noValidate>
           {err && <Alert>{err}</Alert>}
-          <SelectField label="Track" value={trackId} error={fields.trackId} onChange={(e) => { setTrackId(e.target.value); setCohortId(""); setModuleId(""); }}>
+          <SelectField label="Track" value={trackId} error={fields.trackId} info="The course this class belongs to. You only see the tracks an administrator assigned to you." onChange={(e) => { setTrackId(e.target.value); setCohortId(""); setModuleId(""); }}>
             <option value="">Choose a track</option>
             {overview.data?.tracks.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
           </SelectField>
-          <SelectField label="Cohort" value={cohortId} error={fields.cohortId} disabled={!track} onChange={(e) => setCohortId(e.target.value)}>
+          <SelectField label="Cohort" value={cohortId} error={fields.cohortId} disabled={!track} info="The batch of students who will see this class, such as “Batch 2”. Only students enrolled in this cohort can open it. To teach another batch the same lesson, create the class again for that cohort." onChange={(e) => setCohortId(e.target.value)}>
             <option value="">Choose a cohort</option>
             {track?.cohorts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </SelectField>
-          <SelectField label="Module" value={moduleId} error={fields.moduleId} disabled={!track} hint={track && track.modules.length === 0 ? "This track has no modules yet. Ask an administrator to add one." : undefined} onChange={(e) => setModuleId(e.target.value)}>
+          <SelectField label="Module" value={moduleId} error={fields.moduleId} disabled={!track} info="The section of the track this class sits in. Students work through modules in order, so pick the one your lesson belongs to." hint={track && track.modules.length === 0 ? "This track has no modules yet. Ask an administrator to add one." : undefined} onChange={(e) => setModuleId(e.target.value)}>
             <option value="">Choose a module</option>
             {track?.modules.map((m) => <option key={m.id} value={m.id}>{m.title}</option>)}
           </SelectField>

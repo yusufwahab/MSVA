@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { Alert, Badge, Button, Card, ConfirmModal, Loading, PageHeader, TextArea, TextField, buttonClass } from "@/components/ui";
+import { Alert, Badge, Button, Card, ConfirmModal, Explain, Loading, PageHeader, TextArea, TextField, buttonClass } from "@/components/ui";
 import { api, ApiError, errMsg, fmtDate, toLocalInput } from "@/lib/api";
 import { useLoad } from "@/lib/useLoad";
 
@@ -142,18 +142,23 @@ export default function Page() {
         <Badge tone={published ? "ok" : "neutral"}>{c.state}</Badge>
       </PageHeader>
       {msg && <Alert tone={msg.tone}>{msg.text}</Alert>}
+      <Explain label="How a class works" title="From draft to students">
+        <p>A class is one <strong>video</strong> plus its own <strong>quiz</strong>, released to one cohort ({c.cohort.name}) under one module ({c.module.title}) of {c.track.name}.</p>
+        <p><strong>1.</strong> Fill in the title, release time, video and quiz. <strong>2.</strong> Save the draft and use “Preview as student” to try it. <strong>3.</strong> Publish. Students then see it from the release time, and the quiz opens once they have watched {overview.data?.watchThreshold ?? 80}% of the video.</p>
+        <p>Everything stays private to you until you publish.</p>
+      </Explain>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
       <form id="class-form" onSubmit={onSave} className="space-y-6" noValidate>
         <Card className="space-y-5">
-          <TextField label="Class title" value={form.title} error={fieldErr.title} onChange={set("title")} maxLength={150} />
+          <TextField label="Class title" value={form.title} error={fieldErr.title} onChange={set("title")} maxLength={150} info="The name students see for this session, for example “Introduction to HTML”. It is also printed in the quiz result and the share message." />
           <TextArea label="Description" value={form.description} error={fieldErr.description} onChange={set("description")} hint="Shown to students beneath the video." />
-          <TextField label="Release date and time" type="datetime-local" value={form.releaseAt} error={fieldErr.releaseAt} onChange={set("releaseAt")} hint="Students see the class only from this moment, in your local time." />
+          <TextField label="Release date and time" type="datetime-local" value={form.releaseAt} error={fieldErr.releaseAt} onChange={set("releaseAt")} hint="Students see the class only from this moment, in your local time." info="Publishing does not show the class straight away. Students in this cohort see it only from this date and time, so you can publish early and let it open on schedule." />
         </Card>
 
         <Card className="space-y-5">
           <h2 className="text-xl">Video</h2>
-          <TextField label="YouTube video link" type="url" inputMode="url" value={form.youtubeUrl} error={fieldErr.youtubeUrl} onChange={set("youtubeUrl")} placeholder="https://www.youtube.com/watch?v=…" hint="Required to publish." />
+          <TextField label="YouTube video link" type="url" inputMode="url" value={form.youtubeUrl} error={fieldErr.youtubeUrl} onChange={set("youtubeUrl")} placeholder="https://www.youtube.com/watch?v=…" hint="Required to publish." info="Paste the link of the recorded session on YouTube. An Unlisted video works well, because only people with the link can watch it. The student’s watched percentage is tracked from this video." />
         </Card>
 
         <Card className="space-y-5">
@@ -161,7 +166,7 @@ export default function Page() {
           <p className="text-muted">Every class needs its own individual ClueQuest quiz. Students take it after the video, and the result returns here automatically.</p>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <div className="flex-1">
-              <TextField label="ClueQuest quiz ID" autoComplete="off" spellCheck={false} value={form.quizId} error={fieldErr.quizId} onChange={set("quizId")} hint="Required to publish. Copy the quiz ID from the quiz’s Use page in ClueQuest. The quiz must be published and shared with learning platforms." />
+              <TextField label="ClueQuest quiz ID" autoComplete="off" spellCheck={false} value={form.quizId} error={fieldErr.quizId} onChange={set("quizId")} hint="Required to publish. Copy the quiz ID from the quiz’s Use page in ClueQuest. The quiz must be published and shared with learning platforms." info="Each class has its own quiz, made in ClueQuest. Create it with the button, publish it there, tick “Let connected learning platforms assign this quiz”, then paste its ID here and press Check quiz. Results come back to this class automatically." />
             </div>
             <Button type="button" variant="secondary" onClick={createInClueQuest} loading={busy === "authoring"} disabled={!overview.data?.quizAuthoringUrl}>Create quiz in ClueQuest</Button>
           </div>
@@ -174,7 +179,7 @@ export default function Page() {
           <div data-testid="quiz-status" className="rounded-xl border border-line bg-surface-2 px-4 py-3">
             {attached ? <p><strong>Quiz attached:</strong> {attached.quizTitle || "Individual quiz"} <span className="break-all text-muted">({attached.quizId})</span></p> : <p className="text-muted">{form.quizId ? "Save to attach this quiz to the class." : "No quiz attached yet."}</p>}
           </div>
-          <TextField label="Optional live game link" type="url" inputMode="url" value={form.multiplayerUrl} error={fieldErr.multiplayerUrl} onChange={set("multiplayerUrl")} hint="Students see a separate “Join live game” button. It never replaces the individual quiz." />
+          <TextField label="Optional live game link" type="url" inputMode="url" value={form.multiplayerUrl} error={fieldErr.multiplayerUrl} onChange={set("multiplayerUrl")} hint="Students see a separate “Join live game” button. It never replaces the individual quiz." info="Optional. If you run a live, multiplayer quiz room in ClueQuest for fun or revision, paste its link here. It does not count toward passing the class." />
         </Card>
       </form>
 
