@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Alert, Badge, Button, Card, Empty, Explain, Loading, Modal, PageHeader, TextArea, TextField } from "@/components/ui";
+import { Alert, Badge, Button, Card, Empty, Explain, Loading, Modal, PageHeader, SearchBox, TextArea, TextField } from "@/components/ui";
 import { api, ApiError, errMsg, fmtDate, toLocalInput } from "@/lib/api";
 import { useLoad } from "@/lib/useLoad";
 
@@ -19,6 +19,7 @@ export default function Page() {
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
 
   const open = (m: NonNullable<typeof modal>) => {
     setVals({ name: "", description: "", price: "", premium: false, title: "", isFinal: false, session: m.kind === "session" ? toLocalInput(m.cohort.nextSessionAt) : "" });
@@ -55,6 +56,10 @@ export default function Page() {
 
   if (loading) return <Loading />;
   if (error || !data) return <Alert>{error ?? "Tracks could not be loaded."}</Alert>;
+  const needle = search.trim().toLowerCase();
+  const shown = needle
+    ? data.tracks.filter((t) => `${t.name} ${t.description} ${t.cohorts.map((c) => c.name).join(" ")} ${t.modules.map((m) => m.title).join(" ")}`.toLowerCase().includes(needle))
+    : data.tracks;
 
   return (
     <div className="space-y-6">
@@ -71,7 +76,10 @@ export default function Page() {
       {notice && <Alert tone="success">{notice}</Alert>}
       {data.tracks.length === 0 && <Empty title="No tracks yet">Create a track such as Front-End Development to begin.</Empty>}
 
-      {data.tracks.map((t) => (
+      {data.tracks.length > 0 && <SearchBox label="Search tracks, cohorts or modules" value={search} onChange={setSearch} count={shown.length} />}
+      {needle && shown.length === 0 && <Empty title="Nothing matches">No track, cohort or module matches “{search}”.</Empty>}
+
+      {shown.map((t) => (
         <Card key={t.id} className="space-y-5">
           <div className="flex flex-wrap items-center gap-3">
             <h2 className="text-2xl">{t.name}</h2>

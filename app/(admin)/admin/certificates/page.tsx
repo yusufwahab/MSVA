@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Alert, Badge, Button, ConfirmModal, Empty, Loading, PageHeader, SelectField, Table, Td } from "@/components/ui";
+import { Alert, Badge, Button, ConfirmModal, Empty, Loading, PageHeader, SearchBox, SelectField, Table, Td } from "@/components/ui";
 import { api, errMsg, fmtDate } from "@/lib/api";
 import { useLoad } from "@/lib/useLoad";
 
@@ -18,6 +18,7 @@ export default function Page() {
   const { data, error, loading, reload } = useLoad<{ certificates: Row[] }>("/api/admin/certificates");
   const [kind, setKind] = useState<"" | Kind>("");
   const [show, setShow] = useState<"" | "locked" | "unlocked" | "failed">("locked");
+  const [search, setSearch] = useState("");
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
   const [relock, setRelock] = useState<Row | null>(null);
@@ -27,10 +28,11 @@ export default function Page() {
     () =>
       (data?.certificates ?? []).filter(
         (r) =>
+          (!search.trim() || `${r.name} ${r.studentCode} ${r.track} ${r.verificationRef ?? ""}`.toLowerCase().includes(search.trim().toLowerCase())) &&
           (!kind || r.kind === kind) &&
           (show === "" || (show === "locked" && !r.unlocked) || (show === "unlocked" && r.unlocked) || (show === "failed" && r.unlocked && r.status !== "ISSUED")),
       ),
-    [data, kind, show],
+    [data, kind, show, search],
   );
   const lockedRows = rows.filter((r) => !r.unlocked);
   const selected = lockedRows.filter((r) => picked.has(r.eligibilityId));
@@ -69,6 +71,7 @@ export default function Page() {
     <div className="space-y-6">
       <PageHeader title="Certificates" lead="Students become eligible for a participation certificate when they pay for a course, and for a completion certificate when they pass every class. Nobody can download until you unlock it." />
       {msg && <Alert tone={msg.tone}>{msg.text}</Alert>}
+      <SearchBox label="Search certificates by name, student ID or track" value={search} onChange={setSearch} count={rows.length} />
 
       <div className="flex flex-wrap items-end gap-4">
         <SelectField label="Certificate" value={kind} onChange={(e) => setKind(e.target.value as "" | Kind)}>

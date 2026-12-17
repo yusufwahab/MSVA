@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0a0a0a">
+<title>You are offline · MSVA</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#0a0a0a;color:#fff;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+  main{max-width:26rem;text-align:center}
+  .mark{width:64px;height:44px;margin:0 auto 24px}
+  h1{font-size:1.6rem;margin:0 0 12px}
+  p{color:#b5b5b5;line-height:1.6;margin:0 0 12px}
+  button{margin-top:12px;min-height:48px;padding:0 28px;border:0;border-radius:999px;background:#f4bd32;color:#0a0a0a;font-weight:700;font-size:1rem;cursor:pointer}
+</style>
+</head>
+<body>
+<main>
+  <svg class="mark" viewBox="0 0 48 32" aria-hidden="true"><path d="M2 30 14 4c.8-1.7 3.2-1.7 4 0l5 11-6 15z" fill="#d4a72c"/><path d="M18 30 30 4c.8-1.7 3.2-1.7 4 0l12 26h-9L32 14 25 30z" fill="#f4bd32"/></svg>
+  <h1>You are offline</h1>
+  <p>We cannot reach MS Virtual Academy right now. Check your data or Wi-Fi connection.</p>
+  <p>Nothing is lost. If you were in the middle of a quiz or a class, what you did is kept on this device and carries on when you are back online.</p>
+  <button type="button" onclick="location.reload()">Try again</button>
+</main>
+<script>addEventListener("online",function(){location.reload()})</script>
+</body>
+</html>

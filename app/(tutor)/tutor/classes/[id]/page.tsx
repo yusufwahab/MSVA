@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { Alert, Badge, Button, Card, ConfirmModal, Explain, Loading, PageHeader, TextArea, TextField, buttonClass } from "@/components/ui";
 import { api, ApiError, errMsg, fmtDate, toLocalInput } from "@/lib/api";
+import { useDraft } from "@/lib/offline";
 import { useLoad } from "@/lib/useLoad";
 
 interface ClassDetail {
@@ -23,6 +24,8 @@ export default function Page() {
   const [form, setForm] = useState({ title: "", description: "", releaseAt: "", youtubeUrl: "", quizId: "", multiplayerUrl: "" });
   const [loaded, setLoaded] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const draft = useDraft(`class:${id}`, form, loaded && dirty);
+  const [restorable, setRestorable] = useState<typeof form | null>(null);
   const [fieldErr, setFieldErr] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState<{ tone: "error" | "success" | "info"; text: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -32,10 +35,14 @@ export default function Page() {
   useEffect(() => {
     const c = cls.data?.class;
     if (!c || loaded) return;
+    const server = { title: c.title, description: c.description, releaseAt: toLocalInput(c.releaseAt), youtubeUrl: c.youtubeUrl, quizId: c.quizId, multiplayerUrl: c.multiplayerUrl };
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setForm({ title: c.title, description: c.description, releaseAt: toLocalInput(c.releaseAt), youtubeUrl: c.youtubeUrl, quizId: c.quizId, multiplayerUrl: c.multiplayerUrl });
+    setForm(server);
+    // Unsaved edits from an earlier visit (a lost connection, a closed tab) are offered back instead of being lost.
+    const kept = draft.read();
+    if (kept && JSON.stringify(kept.value) !== JSON.stringify(server)) setRestorable(kept.value);
     setLoaded(true);
-  }, [cls.data, loaded]);
+  }, [cls.data, loaded, draft]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -60,6 +67,7 @@ export default function Page() {
         body: { ...form, releaseAt: form.releaseAt ? new Date(form.releaseAt).toISOString() : null },
       });
       setDirty(false);
+      draft.clear();
       await cls.reload();
       return true;
     } catch (e) {
@@ -142,6 +150,15 @@ export default function Page() {
         <Badge tone={published ? "ok" : "neutral"}>{c.state}</Badge>
       </PageHeader>
       {msg && <Alert tone={msg.tone}>{msg.text}</Alert>}
+      {restorable && (
+        <Alert tone="warn" title="You have unsaved changes from earlier">
+          <p>We kept what you were typing on this device. Restore it, or discard it and keep the saved version.</p>
+          <div className="mt-2 flex gap-2">
+            <Button type="button" onClick={() => { setForm(restorable); setDirty(true); setRestorable(null); }}>Restore my changes</Button>
+            <Button type="button" variant="secondary" onClick={() => { draft.clear(); setRestorable(null); }}>Discard</Button>
+          </div>
+        </Alert>
+      )}
       <Explain label="How a class works" title="From draft to students">
         <p>A class is one <strong>video</strong> plus its own <strong>quiz</strong>, released to one cohort ({c.cohort.name}) under one module ({c.module.title}) of {c.track.name}.</p>
         <p><strong>1.</strong> Fill in the title, release time, video and quiz. <strong>2.</strong> Save the draft and use “Preview as student” to try it. <strong>3.</strong> Publish. Students then see it from the release time, and the quiz opens once they have watched {overview.data?.watchThreshold ?? 80}% of the video.</p>

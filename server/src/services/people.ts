@@ -2,7 +2,11 @@ import type { Ctx } from "../lib/ctx.js";
 import type { DbOrTx } from "../lib/db.js";
 import { HttpError } from "../lib/http.js";
 import { randomToken, sha256 } from "../lib/security.js";
+import type { StudentInvite } from "./adapters.js";
 import { enqueueSync } from "./jobs.js";
+
+/** The official student Telegram group, used until an admin sets a different community link in Settings. */
+export const DEFAULT_TELEGRAM_URL = "https://t.me/+j0FjKFqnOZpiNTA8";
 
 export async function nextStudentCode(db: DbOrTx): Promise<string> {
   const c = await db.counter.upsert({
@@ -20,7 +24,14 @@ export async function nextStudentCode(db: DbOrTx): Promise<string> {
 export async function sendActivationCode(ctx: Ctx, userId: string) {
   const user = await ctx.db.user.findUniqueOrThrow({ where: { id: userId } });
   if (user.status !== "INVITED") throw new HttpError(409, "NOT_INVITED", "This account has already been activated.");
-  const r = await ctx.mailer.sendCode({ email: user.email, name: user.name }, "activate");
+  // Students get the scholarship invitation (with their course and the Telegram group); staff get the plain activation email.
+  let invite: StudentInvite | undefined;
+  if (user.role === "STUDENT") {
+    const tracks = await ctx.db.enrolment.findMany({ where: { userId }, include: { track: true }, orderBy: { createdAt: "asc" } });
+    const { getLinks } = await import("../routes/public.js");
+    invite = { course: tracks.map((e) => e.track.name).join(", "), telegramUrl: (await getLinks(ctx)).communityUrl || DEFAULT_TELEGRAM_URL };
+  }
+  const r = await ctx.mailer.sendCode({ email: user.email, name: user.name, invite }, "activate");
   return { sent: r.ok, error: r.error };
 }
 

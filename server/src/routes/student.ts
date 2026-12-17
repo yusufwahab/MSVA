@@ -14,6 +14,35 @@ export function studentRouter(ctx: Ctx) {
   const { db, config } = ctx;
   r.use(requireRole("STUDENT"));
 
+  /* ---------------------------------------------------------- internships */
+  const internshipView = (i: { id: string; name: string; organisation: string; duration: string; applyUrl: string; benefits: string; description: string; createdAt: Date }) => ({
+    id: i.id, name: i.name, organisation: i.organisation, duration: i.duration, applyUrl: i.applyUrl, benefits: i.benefits, description: i.description, postedAt: i.createdAt,
+  });
+
+  r.get("/internships", async (req, res) => {
+    const rows = await db.internship.findMany({ where: { active: true }, orderBy: { createdAt: "desc" } });
+    const seen = await db.internshipSeen.findMany({ where: { userId: req.user!.id }, select: { internshipId: true } });
+    const seenIds = new Set(seen.map((s) => s.internshipId));
+    res.json({ internships: rows.map((i) => ({ ...internshipView(i), isNew: !seenIds.has(i.id) })) });
+  });
+
+  /** What to show in the pop-up after sign-in: active internships this student has not been shown yet. */
+  r.get("/internships/unseen", async (req, res) => {
+    const rows = await db.internship.findMany({
+      where: { active: true, seenBy: { none: { userId: req.user!.id } } },
+      orderBy: { createdAt: "desc" },
+      take: 5,
+    });
+    res.json({ internships: rows.map(internshipView) });
+  });
+
+  r.post("/internships/seen", async (req, res) => {
+    const { ids } = body(req, z.object({ ids: z.array(z.string()).min(1).max(50) }));
+    const valid = await db.internship.findMany({ where: { id: { in: ids } }, select: { id: true } });
+    await db.internshipSeen.createMany({ data: valid.map((v) => ({ userId: req.user!.id, internshipId: v.id })), skipDuplicates: true });
+    res.json({ ok: true });
+  });
+
   r.get("/dashboard", async (req, res) => {
     const userId = req.user!.id;
     const tracks = await buildTrackViews(db, config, userId);

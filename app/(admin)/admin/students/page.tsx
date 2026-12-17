@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, type ChangeEvent, type FormEvent } from "react";
-import { Alert, Badge, Button, ConfirmModal, Empty, Loading, Modal, PageHeader, SelectField, Table, Td, TextArea, TextField } from "@/components/ui";
+import { Alert, Badge, Button, ConfirmModal, Empty, Loading, Modal, PageHeader, SearchBox, SelectField, Table, Td, TextArea, TextField } from "@/components/ui";
 import { api, ApiError, errMsg } from "@/lib/api";
+import { useDebounced } from "@/lib/useDebounced";
 import { useLoad } from "@/lib/useLoad";
 
 interface Student {
@@ -20,7 +21,8 @@ const STATUS_TONE = { ACTIVE: "ok", INVITED: "warn", DEACTIVATED: "bad" } as con
 export default function Page() {
   const [search, setSearch] = useState("");
   const [statusF, setStatusF] = useState("");
-  const q = new URLSearchParams({ ...(search ? { search } : {}), ...(statusF ? { status: statusF } : {}) }).toString();
+  const term = useDebounced(search.trim());
+  const q = new URLSearchParams({ ...(term ? { search: term } : {}), ...(statusF ? { status: statusF } : {}) }).toString();
   const list = useLoad<{ students: Student[] }>(`/api/admin/students${q ? `?${q}` : ""}`);
   const tracks = useLoad<{ tracks: Track[] }>("/api/admin/tracks");
 
@@ -133,8 +135,8 @@ export default function Page() {
 
       {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
 
-      <div className="grid gap-4 rounded-2xl border border-line bg-surface p-4 sm:grid-cols-[1fr_14rem]">
-        <TextField label="Search by name, email or student ID" value={search} onChange={(e) => setSearch(e.target.value)} />
+      <div className="grid items-end gap-4 sm:grid-cols-[1fr_14rem]">
+        <SearchBox label="Search by name, email or student ID" placeholder="Search by name, email or student ID" value={search} onChange={setSearch} count={list.data?.students.length} />
         <SelectField label="Status" value={statusF} onChange={(e) => setStatusF(e.target.value)}>
           <option value="">All</option><option value="INVITED">Awaiting activation</option><option value="ACTIVE">Active</option><option value="DEACTIVATED">Deactivated</option>
         </SelectField>

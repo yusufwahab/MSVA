@@ -23,6 +23,7 @@ const NAV: Record<Role, { href: string; label: string }[]> = {
     { href: "/dashboard", label: "Dashboard" },
     { href: "/progress", label: "Results and certificate" },
     { href: "/courses", label: "Premium courses" },
+    { href: "/internships", label: "Internships" },
   ],
   TUTOR: [{ href: "/tutor", label: "My classes" }],
   ADMIN: [
@@ -33,6 +34,7 @@ const NAV: Record<Role, { href: string; label: string }[]> = {
     { href: "/admin/reports", label: "Reports" },
     { href: "/admin/certificates", label: "Certificates" },
     { href: "/admin/payments", label: "Payments" },
+    { href: "/admin/internships", label: "Internships" },
     { href: "/admin/settings", label: "Settings and sync" },
   ],
 };

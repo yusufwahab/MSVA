@@ -366,3 +366,32 @@ model AppSetting {
   key   String @id
   value String
 }
+
+/// An internship opportunity the academy posts. Students apply through `applyUrl`; MSVA does not collect applications.
+model Internship {
+  id           String   @id @default(cuid())
+  name         String
+  organisation String
+  duration     String
+  applyUrl     String
+  benefits     String   @default("")
+  description  String   @default("")
+  /// Hidden internships are not shown to students.
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  seenBy InternshipSeen[]
+
+  @@index([active, createdAt])
+}
+
+/// Which students have already been shown an internship in the sign-in pop-up (so it appears once per student).
+model InternshipSeen {
+  userId       String
+  internshipId String
+  internship   Internship @relation(fields: [internshipId], references: [id], onDelete: Cascade)
+  seenAt       DateTime   @default(now())
+
+  @@id([userId, internshipId])
+}

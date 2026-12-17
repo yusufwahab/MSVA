@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "../src/lib/config.js";
-import { BrevoOtpMailer, LiveClueQuestClient } from "../src/services/adapters.js";
+import { BrevoOtpMailer, LiveClueQuestClient, otpEmail } from "../src/services/adapters.js";
 import { makeCtx, quizIdFor } from "./helpers.js";
 
 const base = {
@@ -180,5 +180,27 @@ describe("production configuration", () => {
     expect(() => loadConfig({ ...prod, BREVO_API_KEY: "" })).toThrow(/BREVO_API_KEY and EMAIL_FROM_ADDRESS/);
     expect(() => loadConfig({ ...prod, EMAIL_FROM_ADDRESS: "" })).toThrow(/BREVO_API_KEY and EMAIL_FROM_ADDRESS/);
     expect(() => loadConfig({ ...prod, PAYSTACK_ADAPTER: "live" })).not.toThrow();
+  });
+});
+
+describe("student invitation email", () => {
+  const invite = { course: "Front-End Development", telegramUrl: "https://t.me/+example" };
+
+  it("uses the scholarship template for students, with the code first, the course and the Telegram group", () => {
+    const m = otpEmail(config, "activate", "Ada Obi", "ada@example.org", "482913", invite);
+    expect(m.subject).toMatch(/Portal Access/);
+    expect(m.text.match(/\b(\d{6})\b/)![1]).toBe("482913");
+    expect(m.text).toContain("full tuition scholarship to study Front-End Development");
+    expect(m.text).toContain("https://t.me/+example");
+    expect(m.text).toContain(`${config.APP_URL}/activate?email=${encodeURIComponent("ada@example.org")}`);
+    expect(m.html).toContain("482913");
+    expect(m.html).toContain("Front-End Development");
+    expect(m.html).toContain("Ada Obi");
+  });
+
+  it("escapes names in the HTML, and staff or reset emails keep the plain format", () => {
+    expect(otpEmail(config, "activate", "<b>Eve</b>", "e@example.org", "111111", invite).html).not.toContain("<b>Eve</b>");
+    expect(otpEmail(config, "activate", "Tutor T", "t@example.org", "222222").subject).toMatch(/activation code/);
+    expect(otpEmail(config, "reset", "Ada", "a@example.org", "333333", invite).subject).toMatch(/reset code/);
   });
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Alert, Badge, Button, ConfirmModal, Empty, Explain, Loading, Modal, PageHeader, Table, Td, TextField } from "@/components/ui";
+import { Alert, Badge, Button, ConfirmModal, Empty, Explain, Loading, Modal, PageHeader, SearchBox, Table, Td, TextField } from "@/components/ui";
 import { api, ApiError, errMsg } from "@/lib/api";
 import { useLoad } from "@/lib/useLoad";
 
@@ -13,6 +13,7 @@ const TONE = { ACTIVE: "ok", INVITED: "warn", DEACTIVATED: "bad" } as const;
 export default function Page() {
   const list = useLoad<{ tutors: Tutor[] }>("/api/admin/tutors");
   const tracks = useLoad<{ tracks: Track[] }>("/api/admin/tracks");
+  const [search, setSearch] = useState("");
   const [modal, setModal] = useState<null | "invite" | "tracks" | "remove" | "email">(null);
   const [target, setTarget] = useState<Tutor | null>(null);
   const [name, setName] = useState("");
@@ -65,11 +66,12 @@ export default function Page() {
       </PageHeader>
       {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
 
+      {list.data && list.data.tutors.length > 0 && <SearchBox label="Search tutors by name, email or track" value={search} onChange={setSearch} />}
       {list.loading ? <Loading /> : list.error ? <Alert>{list.error}</Alert> : list.data!.tutors.length === 0 ? (
         <Empty title="No tutors yet">Invite a tutor and choose the tracks they teach.</Empty>
       ) : (
         <Table head={["Tutor", "Tracks", "Classes", "Status", "Actions"]} caption="Tutors">
-          {list.data!.tutors.map((t) => (
+          {list.data!.tutors.filter((t) => !search.trim() || `${t.name} ${t.email} ${t.tracks.map((x) => x.name).join(" ")}`.toLowerCase().includes(search.trim().toLowerCase())).map((t) => (
             <tr key={t.id}>
               <Td><strong>{t.name}</strong><div className="text-muted">{t.email}</div></Td>
               <Td>{t.tracks.length ? t.tracks.map((x) => x.name).join(", ") : "None"}</Td>

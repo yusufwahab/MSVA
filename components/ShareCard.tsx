@@ -326,6 +326,7 @@ export function ShareCard({ title, track, cohort, score, maxScore, date }: Share
   const caption = `I just completed "${title}"${cohort ? ` (${cohort})` : ""} and scored ${score}/${maxScore} on the quiz at MS Virtual Academy! #MSVA #Learning`;
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setCanShare(typeof navigator !== "undefined" && typeof navigator.share === "function");
     api<{ links: { websiteUrl: string } }>("/api/public/config")
       .then((c) => setUrl(c.links.websiteUrl || "https://www.msvirtualacademy.com"))

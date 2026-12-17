@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { InstallButton } from "@/components/InstallApp";
 import { Eyebrow } from "@/components/ui";
 import { HeroPhoto, PublicFooter, PublicHeader } from "@/components/Public";
 import { buttonClass } from "@/components/styles";
@@ -55,6 +56,7 @@ export default function Home() {
                   <Link href="#how" className={buttonClass("secondary", "border-white/30 px-8 py-3.5 text-base text-white hover:border-accent-bright hover:text-accent-bright")}>
                     How it works
                   </Link>
+                  <InstallButton className={`inline-flex items-center gap-2 ${buttonClass("secondary", "border-white/30 px-8 py-3.5 text-base text-white hover:border-accent-bright hover:text-accent-bright")}`} />
                 </div>
               </div>
               <HeroPhoto priority className="mx-auto mt-8 max-w-[34rem] lg:absolute lg:right-0 lg:top-1/2 lg:mt-0 lg:w-[54%] lg:max-w-none lg:-translate-y-1/2" />

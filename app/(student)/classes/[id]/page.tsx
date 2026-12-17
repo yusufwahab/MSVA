@@ -8,6 +8,7 @@ import { ShareCard } from "@/components/ShareCard";
 import { VideoPlayer } from "@/components/VideoPlayer";
 import { Alert, Badge, Card, Eyebrow, Loading, ProgressBar, Table, Td, buttonClass } from "@/components/ui";
 import { api, fmtDate } from "@/lib/api";
+import { clearProgress, keepProgress, takeProgress, useOnline } from "@/lib/offline";
 import { useLoad } from "@/lib/useLoad";
 
 interface Attempt { id: string; attemptNo: number; status: string; score: number | null; maxScore: number | null; passMark: number | null; passed: boolean | null; resultAt: string | null }
@@ -95,11 +96,28 @@ function ClassView() {
       if (Date.now() - lastSent.current < 3000) return;
       lastSent.current = Date.now();
       api(`/api/student/classes/${id}/progress`, { method: "PUT", body: { positionSeconds: position, durationSeconds: duration } })
-        .then(() => reload())
-        .catch(() => undefined);
+        .then(() => {
+          clearProgress(id);
+          return reload();
+        })
+        .catch(() => keepProgress(id, position, duration)); // offline: kept on this device, sent when the connection returns
     },
     [id, reload],
   );
+
+  // When the connection comes back, send the position kept while offline.
+  const online = useOnline();
+  useEffect(() => {
+    if (!online) return;
+    const kept = takeProgress(id);
+    if (!kept) return;
+    api(`/api/student/classes/${id}/progress`, { method: "PUT", body: kept })
+      .then(() => {
+        clearProgress(id);
+        return reload();
+      })
+      .catch(() => undefined);
+  }, [online, id, reload]);
 
   if (loading) return <Loading label="Loading class…" />;
   if (error || !data)
@@ -123,7 +141,7 @@ function ClassView() {
             <h1 className="mt-1 text-3xl sm:text-4xl">{c.title}</h1>
           </div>
 
-          <VideoPlayer videoId={c.youtubeId} startSeconds={data.positionSeconds} onProgress={onProgress} />
+          <VideoPlayer videoId={c.youtubeId} startSeconds={Math.max(data.positionSeconds, takeProgress(id)?.positionSeconds ?? 0)} onProgress={onProgress} />
 
           <div className="rounded-2xl border border-line bg-surface p-4">
             <div className="flex items-center justify-between gap-4">

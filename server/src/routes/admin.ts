@@ -19,6 +19,21 @@ const trackBody = z.object({
   priceNaira: z.number().positive().max(10_000_000).nullable().optional(),
 });
 
+/** An address the admin pastes: "www.x.com/apply" is accepted and stored as https://www.x.com/apply. */
+const webUrl = z.preprocess(
+  (v) => (typeof v === "string" && v.trim() && !/^[a-z][a-z0-9+.-]*:/i.test(v.trim()) ? `https://${v.trim()}` : typeof v === "string" ? v.trim() : v),
+  z.string().max(500).url("Enter a full web address").refine((u) => /^https?:\/\//i.test(u), "The link must start with http:// or https://"),
+);
+const internshipBody = z.object({
+  name: z.string().trim().min(2, "Enter the internship name").max(120),
+  organisation: z.string().trim().min(2, "Enter the hosting organisation").max(120),
+  duration: z.string().trim().min(1, "Enter how long it lasts").max(60),
+  applyUrl: webUrl,
+  benefits: z.string().trim().max(1500).default(""),
+  description: z.string().trim().max(4000).default(""),
+  active: z.boolean().default(true),
+});
+
 export function adminRouter(ctx: Ctx) {
   const r = Router();
   const { db } = ctx;
@@ -267,6 +282,30 @@ export function adminRouter(ctx: Ctx) {
     const status = b.status === "ACTIVE" && en.user.status !== "ACTIVE" ? "INVITED" : b.status;
     const updated = await db.enrolment.update({ where: { id: en.id }, data: { cohortId: b.cohortId, status } });
     res.json({ enrolment: updated });
+  });
+
+  /* --------------------------------------------------------- internships */
+  r.get("/internships", async (_req, res) => {
+    const rows = await db.internship.findMany({ orderBy: { createdAt: "desc" }, include: { _count: { select: { seenBy: true } } } });
+    res.json({ internships: rows.map(({ _count, ...i }) => ({ ...i, seenCount: _count.seenBy })) });
+  });
+
+  r.post("/internships", async (req, res) => {
+    const b = body(req, internshipBody);
+    res.status(201).json({ internship: await db.internship.create({ data: b }) });
+  });
+
+  r.patch("/internships/:id", async (req, res) => {
+    const b = body(req, internshipBody.partial());
+    const i = await db.internship.update({ where: { id: String(req.params.id) }, data: b }).catch(() => null);
+    if (!i) throw notFound("Internship");
+    res.json({ internship: i });
+  });
+
+  r.delete("/internships/:id", async (req, res) => {
+    const i = await db.internship.delete({ where: { id: String(req.params.id) } }).catch(() => null);
+    if (!i) throw notFound("Internship");
+    res.json({ ok: true });
   });
 
   /* --------------------------------------------------------------- tutors */
